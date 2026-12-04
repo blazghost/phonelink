@@ -312,8 +312,10 @@ class Toast:
         LayerShell.set_anchor(win, LayerShell.Edge.RIGHT, True)
         LayerShell.set_margin(win, LayerShell.Edge.RIGHT, look.margin)
         # Never take the keyboard on arrival -- a toast must not swallow what
-        # you are typing elsewhere -- but take it when you click the reply box.
-        LayerShell.set_keyboard_mode(win, LayerShell.KeyboardMode.ON_DEMAND)
+        # you are typing elsewhere. Hyprland focuses an ON_DEMAND overlay the
+        # moment it maps, so start at NONE and only offer the keyboard while
+        # the pointer is over the toast (see on_hover), for the reply box.
+        LayerShell.set_keyboard_mode(win, LayerShell.KeyboardMode.NONE)
 
         self.content = Gtk.Box(orientation=VERTICAL, spacing=look.pad_v // 2)
         self.content.add_css_class("content")
@@ -332,8 +334,8 @@ class Toast:
         win.set_child(self.frame)
 
         hover = Gtk.EventControllerMotion()
-        hover.connect("enter", lambda *_: setattr(self, "hovered", True))
-        hover.connect("leave", lambda *_: setattr(self, "hovered", False))
+        hover.connect("enter", lambda *_: self.on_hover(True))
+        hover.connect("leave", lambda *_: self.on_hover(False))
         self.frame.add_controller(hover)
         keys = Gtk.EventControllerKey(propagation_phase=Gtk.PropagationPhase.CAPTURE)
         keys.connect("key-pressed",
@@ -434,6 +436,13 @@ class Toast:
                 self.entry.grab_focus_without_selecting()
         else:
             self.entry = self.send_btn = self.error = None
+
+    def on_hover(self, inside):
+        self.hovered = inside
+        # Leaving mid-reply keeps the keyboard; leaving anything else hands it back.
+        keep = inside or bool(self.entry and self.entry.has_focus())
+        LayerShell.set_keyboard_mode(self.win, LayerShell.KeyboardMode.ON_DEMAND if keep
+                                     else LayerShell.KeyboardMode.NONE)
 
     def update(self, note):
         self.note = note
